@@ -1,0 +1,12 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<PluginData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="GitHubPlugin">
+  <Id>91fee87d-e8dd-4721-bc06-8fabee5ab5a2</Id>
+  <FriendlyName>Horizons Compass</FriendlyName>
+  <Author>ShaeMyName</Author>
+  <Tooltip>Planetary navigation on foot and in the cockpit.</Tooltip>
+  <Description>Read your heading and pitch at a glance. The cockpit ribbon tracks your vehicle while the numbers follow your view. Show GPS diamonds, adjust the ribbon size and position, and choose a color palette.
+
+Ctrl + Shift + F8 opens settings. Ctrl + Shift + H toggles the compass by default. Requires natural gravity.</Description>
+  <SourceDirectories><Directory>src</Directory></SourceDirectories>
+  <Hidden>false</Hidden>
+</PluginData>
