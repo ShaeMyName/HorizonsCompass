@@ -39,7 +39,7 @@ The lighter ribbon leaves more of your view clear. You can enable the on-foot an
 
 The plugin runs on the client and requires natural gravity. It adds no blocks or world data. North is the projection of the universe’s positive Y axis onto the local horizon. At a pole the bearing becomes undefined. Looking straight up or down holds the last usable heading.
 
-On Windows, preferences are in `%LOCALAPPDATA%\HorizonsCompass\settings.json`. If the ribbon is missing, check gravity, visibility switches, opacity and the selected Pulsar profile.
+Preferences and diagnostics are stored in the `HorizonsCompass` folder inside the active Space Engineers 2 data directory. Each `-appData` profile has its own `settings.json` and `diagnostics.log` (created on error). To keep your v1.0.0 preferences, copy `%LOCALAPPDATA%\HorizonsCompass\settings.json` into that folder with the game closed. If the ribbon is missing, check gravity, visibility switches, opacity and the selected Pulsar profile.
 
 ## Development
 

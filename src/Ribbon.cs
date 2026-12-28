@@ -35,7 +35,14 @@ internal sealed class Ribbon : Control {
         cockpit=ship;
         IsHitTestVisible=false;
         ZIndex=10000;
-        clock.Tick+=(s,e)=>{if(!Plugin.Running)clock.Stop(); InvalidateVisual();};
+        clock.Tick+=(s,e)=>{
+            if(!Plugin.Running)clock.Stop();
+            var frame=DisplayFrame();
+            bool visible=false;
+            if(frame!=null)lock(frame)visible=IsFresh(frame);
+            // Clear the last drawn frame once when the ribbon becomes hidden.
+            if(visible || drawn)InvalidateVisual();
+        };
         AttachedToVisualTree+=(s,e)=>clock.Start();
         DetachedFromVisualTree+=(s,e)=>{clock.Stop();labels.Clear();};
     }
@@ -47,17 +54,25 @@ internal sealed class Ribbon : Control {
         }
         dc.DrawText(t,new Point(x-t.Width*(align+1)/2,y-t.Height/2));
     }
+    bool drawn;
+    static bool IsFresh(Plugin.Frame f)=>f.Visible && Environment.TickCount64-f.Updated<750;
+    Plugin.Frame DisplayFrame(){
+        if(!Plugin.Running || !Options.On(0) || !Options.On(cockpit?3:2) || Options.At(9)==0)return null;
+        var vm=cockpit?(DataContext as CockpitHUDScreenViewModel)?.MovementHUDScreenViewModel:
+            (DataContext as CharacterHUDScreenViewModel)?.MovementHUDScreenViewModel;
+        return Plugin.GetFrame(vm);
+    }
     public override void Render(DrawingContext dc){
+        drawn=false;
         if(!Plugin.Running || Bounds.Width<100 || Bounds.Height<100)return;
         try{
             double s=Math.Min(Bounds.Height/1080,Bounds.Width/1600);
             double mid=Bounds.Width/2;
-            if(Options.On(0) && Options.On(cockpit?3:2)){
-                var vm=cockpit?(DataContext as CockpitHUDScreenViewModel)?.MovementHUDScreenViewModel:
-                    (DataContext as CharacterHUDScreenViewModel)?.MovementHUDScreenViewModel;
-                var f=Plugin.GetFrame(vm);
-                if(f!=null)lock(f){
-                    if(f.Visible && Environment.TickCount64-f.Updated<750){
+            var f=DisplayFrame();
+            if(f!=null){
+                lock(f){
+                    if(IsFresh(f)){
+                        drawn=true;
                         double scale=s*(.70+.05*Options.At(6));
                         double top=Math.Max(2,Bounds.Height*Options.At(8)/100-16*scale);
                         using(dc.PushTransform(Matrix.CreateScale(scale,scale)*Matrix.CreateTranslation(mid,top)))
@@ -88,7 +103,7 @@ internal sealed class Ribbon : Control {
                 }
             }
             if(Options.Gps)foreach(var point in f.Points){
-                double x=Navigation.Delta(f.Bearing(point),heading)*px;
+                double x=Navigation.Delta(f.Bearing(point,cockpit),heading)*px;
                 if(!double.IsFinite(x)||Math.Abs(x)>half-10)continue;
                 using(dc.PushTransform(Matrix.CreateTranslation(x,53)))
                     dc.DrawGeometry(Options.At(12)==2?Brushes.White:Ink[2],new Pen(PanelInk,1.5),Diamond);
@@ -160,7 +175,7 @@ internal sealed class Ribbon : Control {
         }
         dc.FillRectangle(accent,new Rect(-1.5,65,3,28));
         if(Options.Gps)foreach(var point in f.Points){
-            double x=Navigation.Delta(f.Bearing(point),f.Ship)*px;
+            double x=Navigation.Delta(f.Bearing(point,cockpit),f.Ship)*px;
             if(!double.IsFinite(x)||Math.Abs(x)>span)continue;
             using(dc.PushTransform(Matrix.CreateTranslation(x,16))){
                 dc.DrawGeometry(Options.At(12)==2?Brushes.White:Ink[2],DarkOutline,Pin);

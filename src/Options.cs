@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace HorizonsCompass {
 internal static class Options {
-    static readonly string path=Path.Combine(Plugin.Folder,"settings.json");
+    static string path=>Path.Combine(Plugin.Folder,"settings.json");
     internal static readonly string[] Names={"Compass","GPS diamonds","On foot","In cockpit","Heading","Pitch","Scale","Ribbon width","Top offset","Opacity","Accent","North","Palette","Toggle key","Restore defaults"};
     static readonly string[] Colors={"Cyan","Ice","Gold","Orange","Mint","Rose","White"};
     static readonly string[] Keys={"H","C","K","J","U","F6","F7","F9","Off"};
@@ -32,7 +32,7 @@ internal static class Options {
     }
     internal static void Load(){
         try{
-            if(!File.Exists(path))return;
+            if(Plugin.Folder==null || !File.Exists(path))return;
             var saved=JsonSerializer.Deserialize<int[]>(File.ReadAllText(path));
             if(saved==null)return;
             for(int i=0;i<Math.Min(saved.Length,Max.Length);i++)values[i]=Math.Clamp(saved[i],0,Max[i]);

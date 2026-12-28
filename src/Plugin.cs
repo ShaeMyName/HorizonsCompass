@@ -7,6 +7,8 @@ using System.Numerics;
 using Avalonia.Controls;
 using HarmonyLib;
 using Keen.VRage.Core.Plugins;
+using Keen.VRage.Core;
+using Keen.VRage.Library.Utils;
 using Keen.VRage.Core.Game.Data;
 using Keen.VRage.Core.Game.GameSystems.Gravity;
 using Keen.VRage.DCS.Components;
@@ -22,7 +24,7 @@ using V=Keen.VRage.Library.Mathematics.Vector3;
 using D=Keen.VRage.Library.Mathematics.Vector3D;
 
 
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
 [assembly: System.Reflection.AssemblyProduct("Horizons Compass")]
 [assembly: System.Reflection.AssemblyCompany("ShaeMyName")]
 
@@ -30,9 +32,16 @@ namespace HorizonsCompass {
 public sealed class Plugin : IPlugin, IDisposable {
     readonly Harmony harmony = new Harmony("horizons.compass.se2");
     internal static bool Running;
-    internal static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HorizonsCompass");
+    internal static string Folder {
+        get {
+            if(!ManualSingleton<VRageCore>.HasValue)return null;
+            var root=Singleton<VRageCore>.Instance.AppDataPath;
+            return string.IsNullOrWhiteSpace(root)?null:Path.Combine(root,"HorizonsCompass");
+        }
+    }
     static readonly HashSet<string> errors=new HashSet<string>();
     internal static void Error(string area,Exception ex){
+        if(Folder==null)return;
         lock(errors) if(errors.Add(area)) try {
             Directory.CreateDirectory(Folder);
             File.AppendAllText(Path.Combine(Folder,"diagnostics.log"),DateTime.Now+" "+area+" "+ex+Environment.NewLine);
@@ -110,9 +119,12 @@ public sealed class Plugin : IPlugin, IDisposable {
         internal int Pitch;
         internal bool Visible,HasNorth;
         internal Navigation Basis;
-        internal D Position;
+        internal D Position,VehiclePosition;
         internal D[] Points=Array.Empty<D>();
-        internal double Bearing(D point) => Basis.Bearing(new Vector3((float)(point.X-Position.X),(float)(point.Y-Position.Y),(float)(point.Z-Position.Z)));
+        internal double Bearing(D point,bool cockpit) {
+            var origin=cockpit?VehiclePosition:Position;
+            return Basis.Bearing(new Vector3((float)(point.X-origin.X),(float)(point.Y-origin.Y),(float)(point.Z-origin.Z)));
+        }
     }
     static readonly ConditionalWeakTable<Movement,Frame> frames=new ConditionalWeakTable<Movement,Frame>();
     internal static Frame GetFrame(Movement vm) => vm!=null && frames.TryGetValue(vm,out var f)?f:null;
@@ -142,7 +154,9 @@ public sealed class Plugin : IPlugin, IDisposable {
                 var cam=EntityTransformFunctions.GetWorldTransform(camera.Data);
                 var target=Read.Target(__instance);
                 var view=Forward(cam);
-                var ship=target==null?view:Forward(EntityTransformFunctions.GetWorldTransform(target.Data));
+                var vehicle=target==null?cam:EntityTransformFunctions.GetWorldTransform(target.Data);
+                f.VehiclePosition=vehicle.Position;
+                var ship=Forward(vehicle);
                 var a=basis.Bearing(ship);
                 var b=basis.Bearing(view);
                 if(double.IsFinite(a)) f.Ship=a;

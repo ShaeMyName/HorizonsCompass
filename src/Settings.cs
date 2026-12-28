@@ -4,7 +4,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using HarmonyLib;
+using System.Reflection;
+using System.Linq;
+using Keen.VRage.Core;
+using Keen.VRage.Library.Utils;
+using Keen.VRage.DCS.Components;
 using Keen.Game2.Client.UI.Library;
 using Keen.VRage.UI.Screens;
 
@@ -42,13 +46,30 @@ public sealed class CompassScreen:ScreenView {
     static CompassScreen current;
     static bool pending;
     static Action closeEmbedded;
-    static bool TryEmbed(Type tools){
-        var find=AccessTools.Method(tools,"FindActiveScreenOfType");
-        if(find==null)return false;
+    // GameAppComponent and GetSharedUI are non-public in SE2 4.1.1.97.
+    internal static class GameUI {
+        static readonly Type App=Type.GetType("Keen.Game2.GameAppComponent, SpaceEngineers2",true);
+        internal static readonly MethodInfo GetApp=typeof(Entity).GetMethods()
+            .Single(m=>m.Name=="Get" && m.IsGenericMethodDefinition && m.GetParameters().Length==1
+                && m.GetParameters()[0].ParameterType==typeof(StringId)).MakeGenericMethod(App);
+        internal static readonly MethodInfo GetUI=App.GetMethod("GetSharedUI",
+            BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public,null,Type.EmptyTypes,null)
+            ??throw new MissingMethodException(App.FullName,"GetSharedUI");
+        internal static SharedUIComponent Resolve(){
+            var app=GetApp.Invoke(Singleton<VRageCore>.Instance.Engine,new object[]{default(StringId)});
+            return (SharedUIComponent)GetUI.Invoke(app,null);
+        }
+    }
+    static bool TryEmbed(SharedUIComponent ui){
+        // The top screen can be a notification overlay even with the plugin list open.
+        var field=typeof(SharedUIComponent).GetField("_activeScreenHandles",BindingFlags.Instance|BindingFlags.NonPublic);
+        if(!(field?.GetValue(ui) is System.Collections.Generic.IEnumerable<ScreenHandle> handles))return false;
+        return EmbedPanel(handles.Select(h=>h.ScreenView).OfType<ContentControl>().Where(h=>h.IsEffectivelyVisible).ToArray());
+    }
+    internal static bool EmbedPanel(ContentControl[] hosts){
         foreach(string name in new[]{"PluginDetailsScreen","PluginConfigurationScreen","PluginsScreen"}){
-            var type=tools.Assembly.GetType("Pulsar.Modern.Screens."+name+"."+name);
-            if(type==null || !(find.MakeGenericMethod(type).Invoke(null,null) is ContentControl host)
-                || !host.IsEffectivelyVisible || !(host.Content is Control original))continue;
+            var host=hosts.LastOrDefault(h=>h.GetType().FullName=="Pulsar.Modern.Screens."+name+"."+name);
+            if(!(host?.Content is Control original))continue;
             var grid=original as Grid;
             Control panel=null;
             void Close(){
@@ -83,16 +104,12 @@ public sealed class CompassScreen:ScreenView {
     internal static void OpenSettings(){
         if(Showing)return;
         pending=true;
-        {
-            try{
-
-                var type=AccessTools.TypeByName("Pulsar.Modern.Screens.ScreenTools");
-                try{if(TryEmbed(type))return;}catch(Exception ex){Plugin.Error("Pulsar embed",ex);}
-                var ui=(SharedUIComponent)AccessTools.Method(type,"GetSharedUIComponent").Invoke(null,null);
-                ui.CreateScreen<CompassScreen>(new SettingsModel(),true,ScreenLayer.Top,true,false);
-            }catch(Exception ex){Plugin.Error("settings dialog",ex);}
-            finally{pending=false;}
-        }
+        try{
+            var ui=GameUI.Resolve();
+            try{if(TryEmbed(ui))return;}catch(Exception ex){Plugin.Error("Pulsar embed",ex);}
+            ui.CreateScreen<CompassScreen>(new SettingsModel(),true,ScreenLayer.Top,true,false);
+        }catch(Exception ex){Plugin.Error("settings dialog",ex);}
+        finally{pending=false;}
     }
     public CompassScreen(){
         ZIndex=100;
